@@ -1,8 +1,18 @@
-# See https://git-scm.com/docs/gitattributes for more about git attribute files.
+# See https://git-scm.com/docs/gitattributes
 
-# Mark the database schema as having been generated.
-db/schema.rb linguist-generated
+# The 2022 prototype. Read-only reference — keep it out of GitHub's language
+# stats so this reads as a Java/TypeScript project, and collapse it in diffs.
+legacy/** linguist-vendored
+legacy/** -diff
 
+# Generated artefacts.
+frontend/src/api/schema.d.ts linguist-generated
+seed/*.jsonl linguist-generated
 
-# Mark any vendored files as having been vendored.
-vendor/* linguist-vendored
+# Normalise line endings.
+* text=auto eol=lf
+*.sh text eol=lf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary

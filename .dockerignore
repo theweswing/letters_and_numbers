@@ -1,0 +1,30 @@
+# The 2022 prototype never enters an image. See docs/05-PROTOTYPE-NOTES.md §4.
+legacy/
+
+# Docs and design assets are not runtime artefacts.
+docs/
+*.md
+!README.md
+
+# VCS and CI
+.git/
+.github/
+.gitignore
+.gitattributes
+
+# Infrastructure
+infra/
+
+# Build output and local state — the image builds these itself.
+target/
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+*.log
+
+# OS / editor
+.DS_Store
+.idea/
+.vscode/
