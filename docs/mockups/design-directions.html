@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<html lang="en" data-dir="paper" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Letters &amp; Numbers — design directions</title>
+<style>
+  /* ============================================================
+     THREE DIRECTIONS, ONE SET OF MARKUP.
+     Every visual decision is a custom property, so the same
+     components re-skin completely. This is a deliberate proof
+     that the component structure is direction-independent.
+     ============================================================ */
+
+  /* ---- A. PAPER — warm, calm, crossword-adjacent ---- */
+  [data-dir="paper"] {
+    --bg:#F6F2E9; --surface:#FFFDF8; --tile:#FFFFFF; --tile-2:#F2ECDF;
+    --ink:#2E2A24; --muted:#8A8071; --line:#E5DCCB;
+    --accent:#C2664A; --accent-soft:#F6E5DD; --accent-2:#6D8B68; --accent-2-soft:#E6EDE4;
+    --radius:20px; --tile-radius:16px; --chip-radius:999px;
+    --shadow:0 1px 0 rgba(46,42,36,.05), 0 6px 18px -10px rgba(46,42,36,.28);
+    --tile-shadow:0 1px 2px rgba(46,42,36,.06), 0 8px 16px -12px rgba(46,42,36,.4);
+    --tile-border:1px solid #EFE7D8;
+    --font:"Iowan Old Style","Palatino Linotype",Palatino,Georgia,serif;
+    --font-ui:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --tile-weight:500; --track:.02em;
+  }
+  [data-dir="paper"][data-mode="dark"] {
+    --bg:#1B1916; --surface:#242119; --tile:#2E2A23; --tile-2:#38332B;
+    --ink:#F2ECE0; --muted:#A79C8A; --line:#39332B;
+    --accent:#E08A66; --accent-soft:#3A2A22; --accent-2:#93B08D; --accent-2-soft:#25301F;
+    --shadow:0 6px 18px -10px rgba(0,0,0,.7);
+    --tile-shadow:0 6px 14px -10px rgba(0,0,0,.8);
+    --tile-border:1px solid #3B352C;
+  }
+
+  /* ---- B. PILL — chunky, playful, mobile-first, flat ---- */
+  [data-dir="pill"] {
+    --bg:#F2F6FC; --surface:#FFFFFF; --tile:#FFFFFF; --tile-2:#EDF1FA;
+    --ink:#151A28; --muted:#69738A; --line:#E1E8F5;
+    --accent:#5A5AD6; --accent-soft:#ECECFC; --accent-2:#13AE86; --accent-2-soft:#E2F7F1;
+    --radius:26px; --tile-radius:22px; --chip-radius:999px;
+    --shadow:none; --tile-shadow:none;
+    --tile-border:2px solid #E1E8F5;
+    --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --font-ui:var(--font);
+    --tile-weight:700; --track:-.01em;
+  }
+  [data-dir="pill"][data-mode="dark"] {
+    --bg:#0F111A; --surface:#181B27; --tile:#212636; --tile-2:#1B1F2C;
+    --ink:#EDF1F9; --muted:#8C96AE; --line:#2B3145;
+    --accent:#8E8EF2; --accent-soft:#25254A; --accent-2:#3BD9AF; --accent-2-soft:#123830;
+    --tile-border:2px solid #2B3145;
+  }
+
+  /* ---- C. CARD — product-grade, hairlines, per-game accent ---- */
+  [data-dir="card"] {
+    --bg:#FBFBFD; --surface:#FFFFFF; --tile:#FFFFFF; --tile-2:#F5F6F9;
+    --ink:#0F1115; --muted:#6E7280; --line:#E9EAEF;
+    --accent:#C77F1E; --accent-soft:#FCF3E4; --accent-2:#0E9C9C; --accent-2-soft:#E4F5F5;
+    --radius:16px; --tile-radius:13px; --chip-radius:8px;
+    --shadow:0 1px 2px rgba(15,17,21,.04);
+    --tile-shadow:0 1px 2px rgba(15,17,21,.05);
+    --tile-border:1px solid #E9EAEF;
+    --font:ui-rounded,-apple-system,BlinkMacSystemFont,"Segoe UI",Inter,system-ui,sans-serif;
+    --font-ui:var(--font);
+    --tile-weight:600; --track:0;
+  }
+  [data-dir="card"][data-mode="dark"] {
+    --bg:#0B0C0F; --surface:#15171C; --tile:#1C1F25; --tile-2:#191B21;
+    --ink:#F1F2F6; --muted:#8D919C; --line:#252932;
+    --accent:#E8A84B; --accent-soft:#2E2413; --accent-2:#3CC9C9; --accent-2-soft:#0F2C2C;
+    --tile-border:1px solid #252932;
+  }
+
+  *,*::before,*::after{box-sizing:border-box}
+  body{
+    margin:0; background:var(--bg); color:var(--ink);
+    font-family:var(--font-ui); -webkit-font-smoothing:antialiased;
+    transition:background .25s ease,color .25s ease;
+  }
+
+  /* ---------- review chrome (not part of the product) ---------- */
+  .chrome{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;gap:10px;
+    align-items:center;padding:14px 22px;background:var(--surface);
+    border-bottom:1px solid var(--line)}
+  .chrome b{font:600 14px/1 var(--font-ui);letter-spacing:.02em}
+  .chrome .sp{flex:1}
+  .seg{display:flex;gap:4px;padding:4px;background:var(--tile-2);border-radius:999px}
+  .seg button{border:0;background:transparent;color:var(--muted);font:500 13px/1 var(--font-ui);
+    padding:8px 14px;border-radius:999px;cursor:pointer;transition:.18s}
+  .seg button[aria-pressed="true"]{background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+  .note{font:400 12px/1.5 var(--font-ui);color:var(--muted);max-width:60ch}
+
+  /* ---------- layout ---------- */
+  .stage{max-width:1180px;margin:0 auto;padding:28px 22px 72px;
+    display:grid;grid-template-columns:repeat(auto-fit,minmax(330px,1fr));gap:22px;align-items:start}
+  .phone{background:var(--surface);border-radius:calc(var(--radius) + 10px);
+    border:1px solid var(--line);box-shadow:var(--shadow);padding:20px 18px 22px;
+    transition:background .25s ease,border-color .25s ease}
+  .screen-label{font:500 11px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;
+    color:var(--muted);margin:0 0 14px 2px}
+
+  /* ---------- shared game chrome ---------- */
+  .bar{display:flex;align-items:center;justify-content:space-between;margin-bottom:18px}
+  .puz{font:500 12px/1 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+  .puz em{font-style:normal;color:var(--ink)}
+  .timer{display:inline-flex;align-items:center;gap:7px;padding:7px 13px;border-radius:var(--chip-radius);
+    background:var(--accent-soft);color:var(--accent);font:600 14px/1 var(--font-ui);
+    font-variant-numeric:tabular-nums}
+  .timer.warn{background:var(--accent-soft)}
+  .dot{width:6px;height:6px;border-radius:50%;background:currentColor}
+  .g2 .timer{background:var(--accent-2-soft);color:var(--accent-2)}
+
+  /* ---------- tiles ---------- */
+  .tiles{display:grid;grid-template-columns:repeat(5,1fr);gap:9px;margin-bottom:16px}
+  .tiles.six{grid-template-columns:repeat(3,1fr)}
+  .tile{aspect-ratio:1;display:grid;place-items:center;background:var(--tile);
+    border:var(--tile-border);border-radius:var(--tile-radius);box-shadow:var(--tile-shadow);
+    font-family:var(--font);font-weight:var(--tile-weight);font-size:24px;letter-spacing:var(--track);
+    color:var(--ink);cursor:pointer;user-select:none;transition:transform .12s ease,opacity .18s ease}
+  .tile:active{transform:scale(.95)}
+  .tile.used{opacity:.28;background:var(--tile-2);box-shadow:none;cursor:default}
+  .tile.num{font-size:21px;font-variant-numeric:tabular-nums}
+  .tile.derived{border-color:var(--accent-2);color:var(--accent-2);background:var(--accent-2-soft)}
+
+  /* ---------- letters entry ---------- */
+  .entry{display:flex;gap:6px;justify-content:center;margin:20px 0 16px;flex-wrap:wrap}
+  .slot{width:34px;height:44px;display:grid;place-items:center;border-radius:calc(var(--tile-radius) - 4px);
+    background:var(--tile-2);font-family:var(--font);font-weight:var(--tile-weight);font-size:19px}
+  .slot.empty{background:transparent;border:1.5px dashed var(--line)}
+  .slot.cursor{border:1.5px solid var(--accent);background:var(--accent-soft)}
+
+  /* ---------- numbers ---------- */
+  .target{text-align:center;margin:6px 0 20px}
+  .target span{display:block;font:500 11px/1 var(--font-ui);letter-spacing:.16em;
+    text-transform:uppercase;color:var(--muted);margin-bottom:8px}
+  .target strong{font-family:var(--font);font-weight:var(--tile-weight);font-size:52px;
+    letter-spacing:var(--track);font-variant-numeric:tabular-nums;
+    color:var(--accent-2);display:block;line-height:1}
+  .ops{display:grid;grid-template-columns:repeat(4,1fr);gap:9px;margin:16px 0}
+  .op{height:46px;display:grid;place-items:center;border-radius:var(--tile-radius);
+    background:var(--tile-2);border:var(--tile-border);font-size:20px;font-weight:var(--tile-weight);
+    color:var(--muted);cursor:pointer;transition:.15s}
+  .op.on{background:var(--accent-2);border-color:var(--accent-2);color:#fff}
+  .steps{display:flex;flex-direction:column;gap:7px;margin:4px 0 16px}
+  .step{display:flex;align-items:center;justify-content:space-between;padding:10px 14px;
+    background:var(--tile-2);border-radius:var(--chip-radius);font-variant-numeric:tabular-nums;
+    font:500 15px/1 var(--font-ui)}
+  .step.live{background:var(--accent-2-soft);color:var(--accent-2)}
+  .step small{font:400 12px/1 var(--font-ui);color:var(--muted)}
+  .step.live small{color:var(--accent-2)}
+
+  /* ---------- buttons ---------- */
+  .actions{display:flex;gap:9px;margin-top:16px}
+  .btn{flex:1;height:50px;border-radius:var(--tile-radius);border:var(--tile-border);
+    background:var(--tile);color:var(--muted);font:600 15px/1 var(--font-ui);cursor:pointer;
+    transition:.15s}
+  .btn:active{transform:scale(.98)}
+  .btn.primary{background:var(--accent);border-color:var(--accent);color:#fff;flex:1.6}
+  .g2 .btn.primary{background:var(--accent-2);border-color:var(--accent-2)}
+  .hint{text-align:center;font:400 12px/1.5 var(--font-ui);color:var(--muted);margin:14px 0 0}
+
+  /* ---------- results ---------- */
+  .verdict{text-align:center;padding:8px 0 20px}
+  .verdict .word{font-family:var(--font);font-weight:var(--tile-weight);font-size:34px;
+    letter-spacing:.06em;margin:0 0 10px}
+  .verdict .score{display:inline-flex;align-items:baseline;gap:8px;padding:8px 18px;
+    border-radius:var(--chip-radius);background:var(--accent-soft);color:var(--accent)}
+  .verdict .score b{font-family:var(--font);font-size:30px;font-weight:var(--tile-weight);line-height:1}
+  .verdict .score span{font:500 12px/1 var(--font-ui);letter-spacing:.1em;text-transform:uppercase}
+  .facts{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:4px 0 20px}
+  .fact{padding:13px 10px;background:var(--tile-2);border-radius:var(--chip-radius);text-align:center}
+  .fact b{display:block;font-family:var(--font);font-size:20px;font-weight:var(--tile-weight);
+    font-variant-numeric:tabular-nums;margin-bottom:3px}
+  .fact span{font:400 11px/1.3 var(--font-ui);color:var(--muted)}
+  .hist{display:flex;align-items:flex-end;gap:5px;height:104px;padding:0 2px;margin-bottom:6px}
+  .hist div{flex:1;background:var(--tile-2);border-radius:6px 6px 3px 3px;min-height:4px;
+    transition:height .3s ease}
+  .hist div.you{background:var(--accent)}
+  .axis{display:flex;gap:5px;padding:0 2px;margin-bottom:20px}
+  .axis span{flex:1;text-align:center;font:500 11px/1 var(--font-ui);color:var(--muted);
+    font-variant-numeric:tabular-nums}
+  .axis span.you{color:var(--accent)}
+  .reveal{padding:16px 18px;border-radius:var(--tile-radius);background:var(--accent-soft);
+    text-align:center;margin-bottom:12px}
+  .reveal span{display:block;font:500 11px/1 var(--font-ui);letter-spacing:.14em;
+    text-transform:uppercase;color:var(--accent);opacity:.75;margin-bottom:8px}
+  .reveal strong{font-family:var(--font);font-size:26px;font-weight:var(--tile-weight);
+    letter-spacing:.08em;color:var(--accent)}
+  .rowlink{display:flex;align-items:center;justify-content:space-between;padding:14px 16px;
+    border-radius:var(--tile-radius);border:var(--tile-border);background:var(--tile);
+    font:500 14px/1 var(--font-ui);cursor:pointer;margin-bottom:9px}
+  .rowlink small{color:var(--muted);font-weight:400}
+  .streak{display:flex;align-items:center;justify-content:center;gap:8px;padding:13px;
+    border-radius:var(--tile-radius);background:var(--accent-2-soft);color:var(--accent-2);
+    font:600 14px/1 var(--font-ui)}
+</style>
+</head>
+<body>
+
+<div class="chrome">
+  <b>Letters &amp; Numbers</b>
+  <div class="seg" id="dirseg">
+    <button data-dir="paper" aria-pressed="true">A · Paper</button>
+    <button data-dir="pill" aria-pressed="false">B · Pill</button>
+    <button data-dir="card" aria-pressed="false">C · Card</button>
+  </div>
+  <div class="seg" id="modeseg">
+    <button data-mode="light" aria-pressed="true">Light</button>
+    <button data-mode="dark" aria-pressed="false">Dark</button>
+  </div>
+  <div class="sp"></div>
+  <p class="note" id="blurb"></p>
+</div>
+
+<div class="stage">
+
+  <!-- ================= LETTERS ================= -->
+  <section class="phone">
+    <p class="screen-label">Letters · in play</p>
+    <div class="bar">
+      <span class="puz">Letters <em>#412</em></span>
+      <span class="timer"><span class="dot"></span>0:47</span>
+    </div>
+
+    <div class="tiles">
+      <div class="tile used">T</div>
+      <div class="tile">R</div>
+      <div class="tile used">O</div>
+      <div class="tile used">B</div>
+      <div class="tile used">S</div>
+      <div class="tile used">N</div>
+      <div class="tile used">A</div>
+      <div class="tile">B</div>
+      <div class="tile used">E</div>
+    </div>
+
+    <div class="entry">
+      <div class="slot">B</div><div class="slot">A</div><div class="slot">R</div>
+      <div class="slot">O</div><div class="slot">N</div><div class="slot">E</div>
+      <div class="slot">T</div><div class="slot">S</div><div class="slot cursor"></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn">Clear</button>
+      <button class="btn primary">Lock in</button>
+    </div>
+    <p class="hint">Tap tiles or type · last submission counts</p>
+  </section>
+
+  <!-- ================= NUMBERS ================= -->
+  <section class="phone g2">
+    <p class="screen-label">Numbers · in play</p>
+    <div class="bar">
+      <span class="puz">Numbers <em>#412</em></span>
+      <span class="timer"><span class="dot"></span>0:31</span>
+    </div>
+
+    <div class="target"><span>Target</span><strong>409</strong></div>
+
+    <div class="tiles six">
+      <div class="tile num used">100</div>
+      <div class="tile num">50</div>
+      <div class="tile num">7</div>
+      <div class="tile num used">4</div>
+      <div class="tile num">4</div>
+      <div class="tile num">9</div>
+      <div class="tile num derived">400</div>
+    </div>
+
+    <div class="ops">
+      <div class="op">+</div><div class="op">−</div><div class="op on">×</div><div class="op">÷</div>
+    </div>
+
+    <div class="steps">
+      <div class="step"><span>100 × 4</span><small>= 400</small></div>
+      <div class="step live"><span>400 + 9</span><small>= 409 · exact</small></div>
+    </div>
+
+    <div class="actions">
+      <button class="btn">Undo</button>
+      <button class="btn primary">Lock in</button>
+    </div>
+    <p class="hint">Closest so far: 409 · 0 away</p>
+  </section>
+
+  <!-- ================= RESULTS ================= -->
+  <section class="phone">
+    <p class="screen-label">Letters · results</p>
+    <div class="bar">
+      <span class="puz">Letters <em>#412</em></span>
+      <span class="timer" style="background:var(--tile-2);color:var(--muted)">Next in 6:12</span>
+    </div>
+
+    <div class="verdict">
+      <p class="word">BARONETS</p>
+      <span class="score"><b>8</b><span>letters</span></span>
+    </div>
+
+    <div class="facts">
+      <div class="fact"><b>5.5</b><span>Average today</span></div>
+      <div class="fact"><b>2.1%</b><span>Played your word</span></div>
+      <div class="fact"><b>98th</b><span>Percentile</span></div>
+    </div>
+
+    <div class="hist">
+      <div style="height:14%"></div><div style="height:30%"></div><div style="height:62%"></div>
+      <div style="height:88%"></div><div style="height:100%"></div><div style="height:66%"></div>
+      <div class="you" style="height:24%"></div><div style="height:7%"></div>
+    </div>
+    <div class="axis">
+      <span>2</span><span>3</span><span>4</span><span>5</span>
+      <span>6</span><span>7</span><span class="you">8</span><span>9</span>
+    </div>
+
+    <div class="reveal"><span>The nine</span><strong>ABSORBENT</strong></div>
+    <div class="rowlink"><span>All 314 words</span><small>by length →</small></div>
+    <div class="streak">12-day streak · keep it going</div>
+  </section>
+
+</div>
+
+<script>
+  const blurbs = {
+    paper: "A · Paper — warm cream ground, ivory tiles with a soft lift, serif faces. Calm and grown-up; reads like a good crossword. Terracotta for Letters, sage for Numbers.",
+    pill:  "B · Pill — cool white-blue, big squircle tiles, flat with thick soft borders and no shadows at all. Chunky, thumb-first, most playful. Indigo for Letters, mint for Numbers.",
+    card:  "C · Card — near-white with hairline borders and layered cards. Tightest radii, most whitespace, best headroom for stats and charts. Amber for Letters, teal for Numbers."
+  };
+  const root = document.documentElement;
+  const setBlurb = () => document.getElementById('blurb').textContent = blurbs[root.dataset.dir];
+  const wire = (id, attr) => document.getElementById(id).addEventListener('click', e => {
+    const b = e.target.closest('button'); if (!b) return;
+    root.dataset[attr] = b.dataset[attr];
+    [...e.currentTarget.children].forEach(c => c.setAttribute('aria-pressed', c === b));
+    setBlurb();
+  });
+  wire('dirseg', 'dir');
+  wire('modeseg', 'mode');
+  setBlurb();
+</script>
+</body>
+</html>
