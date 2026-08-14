@@ -1,0 +1,5 @@
+@import "tailwindcss";
+
+/* No theme customisation here yet — M3 picks a design direction (docs/08-DESIGN.md) and
+   turns it into the Tailwind theme via `@theme`. Doing that here first would mean building
+   to a look nobody has chosen. */

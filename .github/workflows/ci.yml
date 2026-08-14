@@ -1,0 +1,146 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+# legacy/ is reference material and never built — docs/05-PROTOTYPE-NOTES.md §4.
+# There is no path filter here excluding it: nothing in this workflow globs legacy/ in the
+# first place, which is the actual guarantee, not a paths-ignore that could be forgotten
+# elsewhere.
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    name: Backend (core, generator, api)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - name: mvnw verify
+        # Runs Spotless, ArchUnit, and the Testcontainers-backed integration test.
+        # Docker is preinstalled and running on this runner.
+        run: ./mvnw --batch-mode verify
+
+  frontend:
+    name: Frontend
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
+
+  two-replica:
+    name: Two-replica statelessness check
+    runs-on: ubuntu-latest
+    needs: backend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Build images
+        run: docker compose -f docker-compose.yml -f docker-compose.replicas.yml build api
+      - name: Start two api replicas behind nginx
+        run: |
+          docker compose -f docker-compose.yml -f docker-compose.replicas.yml \
+            up -d --scale api=2 postgres api nginx
+      - name: Wait for both replicas to report healthy
+        run: |
+          for i in $(seq 1 30); do
+            unhealthy=$(docker compose -f docker-compose.yml -f docker-compose.replicas.yml \
+              ps api --format json | grep -c '"Health":"healthy"' || true)
+            [ "$unhealthy" = "2" ] && exit 0
+            sleep 3
+          done
+          echo "Replicas never both reported healthy" >&2
+          docker compose -f docker-compose.yml -f docker-compose.replicas.yml logs
+          exit 1
+      # docs/09-SCALING.md §7 / §3.1: every request must be able to land on either replica.
+      # This is the enforcement, kept deliberately small until there's a real round to
+      # play through it (M2+) — see docs/09 §7 for the fuller Playwright version to come.
+      - name: Hit the load balancer repeatedly and confirm both replicas answer
+        run: |
+          for i in $(seq 1 20); do
+            code=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/v1/actuator/health)
+            [ "$code" = "200" ] || { echo "request $i got HTTP $code" >&2; exit 1; }
+          done
+      - name: Confirm Docker DNS actually rotates between both replica IPs
+        run: |
+          ips=$(for i in $(seq 1 10); do
+            docker compose -f docker-compose.yml -f docker-compose.replicas.yml \
+              exec -T nginx getent hosts api | awk '{print $1}'
+          done | sort -u | wc -l)
+          [ "$ips" -ge 2 ] || { echo "Only saw $ips distinct replica IP(s)" >&2; exit 1; }
+      # docs/03-ROADMAP.md M2: "the full suite passes against two replicas... requests in a
+      # single round landing on different instances." Seeds one real puzzle directly with SQL
+      # (no generator run needed for a smoke check) and plays a full round — session, today,
+      # start, submit — through the load balancer with a real cookie jar, exactly as a browser
+      # would. Nothing here assumes which replica answers which call; that's the point.
+      - name: Seed one puzzle for today
+        run: |
+          TODAY=$(TZ=America/New_York date +%F)
+          docker compose -f docker-compose.yml -f docker-compose.replicas.yml \
+            exec -T postgres psql -v ON_ERROR_STOP=1 -U letters_and_numbers -d letters_and_numbers <<SQL
+          insert into letter_set (signature, nine_word, word_count, difficulty, vowel_count)
+            values ('CIREPLICA', 'CIREPLICA', 1, 1, 3);
+          insert into letter_set_word (letter_set_id, word, length)
+            select id, 'crate', 5 from letter_set where signature = 'CIREPLICA';
+          insert into letter_puzzle (puzzle_date, puzzle_number, letter_set_id, display_letters)
+            select '${TODAY}', 900001, id, 'CIREPLICA' from letter_set where signature = 'CIREPLICA';
+
+          insert into number_set
+            (tiles, target, large_count, min_steps, solution_count, reference_solution, difficulty)
+            values ('{100,3,7,9,2,5}', 103, 1, 1, 1,
+                    '[{"a":100,"op":"+","b":3,"result":103}]'::jsonb, 1);
+          insert into number_puzzle (puzzle_date, puzzle_number, number_set_id, display_tiles)
+            select '${TODAY}', 900002, id, '{100,3,7,9,2,5}' from number_set where target = 103;
+          SQL
+      - name: Play a full round of each game through the load balancer
+        run: |
+          set -euo pipefail
+          BASE=http://localhost:8080/api/v1
+          JAR=$(mktemp)
+          curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/session" \
+            -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' -o /dev/null
+
+          TODAY_JSON=$(curl -sf -b "$JAR" -c "$JAR" "$BASE/puzzles/today")
+          LETTER_ID=$(echo "$TODAY_JSON" | jq '.letters.puzzleId')
+          NUMBER_ID=$(echo "$TODAY_JSON" | jq '.numbers.puzzleId')
+
+          curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/letters/$LETTER_ID/start" \
+            -H 'Sec-Fetch-Site: same-origin' -o /dev/null
+          LETTER_RESULT=$(curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/letters/$LETTER_ID/submit" \
+            -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' \
+            -d '{"word":"crate"}')
+          echo "$LETTER_RESULT" | jq -e '.valid == true and .score == 5' >/dev/null || {
+            echo "Letters submit didn't score as expected: $LETTER_RESULT" >&2; exit 1; }
+
+          curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/numbers/$NUMBER_ID/start" \
+            -H 'Sec-Fetch-Site: same-origin' -o /dev/null
+          NUMBER_RESULT=$(curl -sf -b "$JAR" -c "$JAR" -X POST "$BASE/numbers/$NUMBER_ID/submit" \
+            -H 'Content-Type: application/json' -H 'Sec-Fetch-Site: same-origin' \
+            -d '{"steps":[{"a":100,"op":"+","b":3}]}')
+          echo "$NUMBER_RESULT" | jq -e '.solved == true and .score == 0' >/dev/null || {
+            echo "Numbers submit didn't solve as expected: $NUMBER_RESULT" >&2; exit 1; }
+      - name: Tear down
+        if: always()
+        run: docker compose -f docker-compose.yml -f docker-compose.replicas.yml down -v

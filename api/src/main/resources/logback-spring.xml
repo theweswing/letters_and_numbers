@@ -1,0 +1,48 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  Structured JSON logging to stdout. See docs/07-LOGGING-AND-MONITORING.md §3 for the field
+  contract and §5.3 for why the masking decorator exists as a backstop, not the primary
+  control (the primary control is: don't pass PII to the logger — see SafeLog).
+-->
+<configuration>
+
+  <springProperty scope="context" name="appVersion" source="app.version" defaultValue="dev" />
+  <springProperty scope="context" name="appEnv" source="app.env" defaultValue="local" />
+
+  <appender name="STDOUT" class="ch.qos.logback.core.ConsoleAppender">
+    <encoder class="net.logstash.logback.encoder.LogstashEncoder">
+      <!-- §3.1 canonical field names. logstash-logback-encoder's own defaults
+           (logger_name, thread_name, @timestamp, @version) don't match ours. -->
+      <fieldNames>
+        <timestamp>ts</timestamp>
+        <logger>logger</logger>
+        <thread>thread</thread>
+        <version>[ignore]</version>
+      </fieldNames>
+
+      <!-- Static, per-process fields — never per-request. -->
+      <customFields>{"service":"api","version":"${appVersion}","env":"${appEnv}"}</customFields>
+
+      <!-- §5.3 layer 2: a regex backstop over the rendered JSON, redacting anything that
+           looks like an email, a JWT, a bearer token, or an IP literal — wherever it
+           appears, not just in `message`. All matches within a value are replaced; the
+           regexes below are deliberately unanchored so a redaction inside a longer human
+           sentence still works (see MaskingJsonGeneratorDecorator's match semantics). -->
+      <decorator class="net.logstash.logback.mask.MaskingJsonGeneratorDecorator">
+        <defaultMask>[REDACTED]</defaultMask>
+        <value>[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}</value>
+        <value>eyJ[A-Za-z0-9_-]{10,}(?:\.[A-Za-z0-9_-]{10,}){1,2}</value>
+        <value>(?i)bearer\s+[A-Za-z0-9._-]+</value>
+        <value>\b(?:\d{1,3}\.){3}\d{1,3}\b</value>
+        <value>\b(?:[0-9a-fA-F]{1,4}:){2,7}[0-9a-fA-F]{1,4}\b</value>
+      </decorator>
+    </encoder>
+  </appender>
+
+  <root level="INFO">
+    <appender-ref ref="STDOUT" />
+  </root>
+
+  <!-- db.statement is DEBUG-only and off by default per docs/07 §9; nothing to configure
+       here until the M2 datasource-proxy wiring adds that logger. -->
+</configuration>

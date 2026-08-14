@@ -1,0 +1,3 @@
+# legacy/ is read-only reference material and is excluded from every scanner except
+# gitleaks (which deliberately still scans it) — docs/05-PROTOTYPE-NOTES.md §4.
+legacy/

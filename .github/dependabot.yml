@@ -1,0 +1,34 @@
+version: 2
+
+updates:
+  # Root pom.xml centralises versions for core/generator/api — one entry covers all three.
+  - package-ecosystem: 'maven'
+    directory: '/'
+    schedule:
+      interval: weekly
+    groups:
+      spring-boot:
+        patterns:
+          - 'org.springframework.boot:*'
+          - 'org.springframework:*'
+
+  - package-ecosystem: 'npm'
+    directory: '/frontend'
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: 'docker'
+    directory: '/api'
+    schedule:
+      interval: weekly
+
+  - package-ecosystem: 'terraform'
+    directory: '/infra'
+    schedule:
+      interval: weekly
+
+  # SHA-pinned Actions still need bumping on a schedule — docs/06-SECURITY.md §10.
+  - package-ecosystem: 'github-actions'
+    directory: '/'
+    schedule:
+      interval: weekly

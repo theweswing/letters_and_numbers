@@ -1,0 +1,25 @@
+# The two-replica CI profile — docs/09-SCALING.md §7 (§3 test): "run the app with
+# `docker compose up --scale api=2` and play a full round. Every request must be able to
+# land on either replica." This is the enforcement for the statelessness invariants
+# (non-negotiable #9 in CLAUDE.md); empty of real assertions at M0 beyond a health check,
+# but it exists from day one so nothing regresses silently before there's more to test.
+#
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.replicas.yml \
+#     up -d --build --scale api=2
+#   curl http://localhost:8080/api/v1/actuator/health   # via nginx, not the api container
+
+services:
+  api:
+    # A scaled service can't publish a static host port (two containers, one port) — drop
+    # the base file's mapping and reach api only through nginx below.
+    ports: !reset []
+
+  nginx:
+    image: nginx:1.27-alpine
+    depends_on:
+      - api
+    volumes:
+      - ./infra/two-replica/nginx.conf:/etc/nginx/nginx.conf:ro
+    ports:
+      - '127.0.0.1:8080:80'

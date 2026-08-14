@@ -1,0 +1,98 @@
+# Config is entirely environmental — see docs/09-SCALING.md §3.3. Every value below has a
+# sane local default so `docker compose up` works with no .env file, and every value is
+# overridable by an env var so the same image runs unchanged in every environment.
+
+server:
+  port: ${PORT:8080}
+  shutdown: graceful
+  servlet:
+    context-path: /api/v1
+  error:
+    # No stack traces or exception messages in error responses — docs/07 §5.3.
+    include-message: never
+    include-stacktrace: never
+    include-binding-errors: never
+
+spring:
+  application:
+    name: api
+  lifecycle:
+    # Non-negotiable #9 (docs/01-ARCHITECTURE.md §2.1): graceful shutdown, 30s drain, so a
+    # rolling deploy never drops an in-flight submit.
+    timeout-per-shutdown-phase: 30s
+  threads:
+    virtual:
+      enabled: true
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/letters_and_numbers}
+    username: ${DB_USER:letters_and_numbers}
+    password: ${DB_PASSWORD:letters_and_numbers}
+  jpa:
+    open-in-view: false
+    hibernate:
+      # Never beyond `validate` — schema changes are Flyway migrations only.
+      ddl-auto: validate
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  # No spring.flyway.* block — Spring Boot 4 dropped Flyway autoconfiguration entirely (no
+  # FlywayAutoConfiguration anywhere in the 4.1.0 dependency tree), so nothing reads these
+  # properties any more. Migration is wired by hand in config.FlywayConfig instead.
+  mvc:
+    problemdetails:
+      enabled: true
+  jackson:
+    deserialization:
+      # docs/06-SECURITY.md §5: reject unrecognised fields rather than silently drop them —
+      # cheap to hold, and it's a real defence against sending more than a DTO declares.
+      # Polymorphic type handling is never opted into anywhere in this codebase (no
+      # @JsonTypeInfo), so the deserialisation-gadget-chain class of vulnerability that
+      # requires it doesn't apply here — nothing to explicitly disable.
+      fail-on-unknown-properties: true
+
+management:
+  # No management.server.port override: actuator stays on the main port so M0's acceptance
+  # criterion (`docker compose up` serves /api/v1/actuator/health) holds for local dev.
+  # docs/01-ARCHITECTURE.md §9 wants actuator off a *public* port in production — M8 achieves
+  # that by never having Caddy proxy /actuator externally, not by a second bind here. Revisit
+  # if that stops being sufficient.
+  endpoints:
+    web:
+      exposure:
+        # Health only for now. Prometheus-format metrics land alongside the DB-timing work
+        # in M2 (docs/07-LOGGING-AND-MONITORING.md §8) — both stay off a public port
+        # in production regardless (docs/01-ARCHITECTURE.md §9).
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+  health:
+    livenessstate:
+      enabled: true
+    readinessstate:
+      enabled: true
+
+# Build metadata surfaced in every log line (docs/07-LOGGING-AND-MONITORING.md §3.1).
+app:
+  version: ${BUILD_VERSION:dev}
+  env: ${ENVIRONMENT:local}
+
+# ln_player identity cookie signing — docs/01-ARCHITECTURE.md §5, docs/06-SECURITY.md §9.
+# The default below is NOT a secret — it's committed in git — and is fine for local dev,
+# where losing every anonymous player's identity on restart costs nothing. Production sets
+# JWT_SIGNING_KEY to a real ≥32-byte CSPRNG value; JWT_PREVIOUS_KEY is set only during a key
+# rotation window, so tokens signed before the rotation keep verifying.
+jwt:
+  signing-key: ${JWT_SIGNING_KEY:local-development-only-signing-key-never-use-in-production}
+  previous-key: ${JWT_PREVIOUS_KEY:}
+
+security:
+  # The SPA's origin, checked by OriginCheckFilter on every mutating request — docs/06 §7.
+  # Caddy makes the API same-origin with the frontend in production (docs/04 §2), so this is
+  # the public site origin there; in local dev the Vite dev server runs on its own port.
+  allowed-origin: ${APP_ORIGIN:http://localhost:5173}
+  # Pepper mixed into the daily IP-hash salt — docs/07-LOGGING-AND-MONITORING.md §5.2. Not
+  # sensitive on its own (the salt already rotates daily), but keep it out of git for prod.
+  ip-hash-pepper: ${IP_HASH_PEPPER:local-development-only-ip-hash-pepper}

@@ -1,0 +1,62 @@
+# docker compose up -d      # postgres + api + frontend dev server
+#
+# Local development only. Production is docker-compose.prod.yml (M8,
+# docs/04-INFRASTRUCTURE.md) — a different, deliberately minimal file, not this one grown up.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: letters_and_numbers
+      POSTGRES_USER: letters_and_numbers
+      POSTGRES_PASSWORD: letters_and_numbers
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    # No host port published — docs/06-SECURITY.md §11, and it avoids colliding with a
+    # Postgres you already have running locally. Reach it with:
+    #   docker compose exec postgres psql -U letters_and_numbers
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U letters_and_numbers']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  api:
+    build:
+      context: .
+      dockerfile: api/Dockerfile
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/letters_and_numbers
+      DB_USER: letters_and_numbers
+      DB_PASSWORD: letters_and_numbers
+      ENVIRONMENT: local
+    ports:
+      - '127.0.0.1:8080:8080'
+    healthcheck:
+      test: ['CMD', 'wget', '-qO-', 'http://localhost:8080/api/v1/actuator/health']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /workspace
+    command: sh -c "npm ci && npm run dev"
+    volumes:
+      - ./frontend:/workspace
+      - frontend-node-modules:/workspace/node_modules
+    environment:
+      # The container's own hostname reaches `api` over the compose network; a developer's
+      # browser on the host reaches the frontend at localhost, same as always.
+      VITE_API_PROXY_TARGET: http://api:8080
+    ports:
+      - '127.0.0.1:5173:5173'
+    depends_on:
+      - api
+
+volumes:
+  postgres-data:
+  frontend-node-modules:
